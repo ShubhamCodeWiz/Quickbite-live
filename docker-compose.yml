@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: quickbite-postgres
+    environment:
+      POSTGRES_DB: quickbite_live
+      POSTGRES_USER: quickbite_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    ports:
+      - "5433:5432"
+    volumes:
+      - quickbite-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  quickbite-postgres-data:
