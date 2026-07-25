@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from app.models import OrderStatus
@@ -10,6 +12,18 @@ class OrderCreate(BaseModel):
     delivery_longitude: float = Field(ge=-180, le=180)
 
 
-class OrderResponse(BaseModel):
+class OrderCreateResponse(BaseModel):
     id: int
     status: OrderStatus
+
+
+class OrderDetailResponse(BaseModel):
+    id: int
+    customer_id: int
+    restaurant_id: int
+    rider_id: int | None
+    delivery_latitude: float
+    delivery_longitude: float
+    status: OrderStatus
+    created_at: datetime
+    updated_at: datetime

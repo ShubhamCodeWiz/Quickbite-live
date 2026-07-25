@@ -42,21 +42,12 @@ Core technologies:
 - SQLAlchemy Async
 - Pydantic
 - RabbitMQ
-- Redis
 - Docker
-- PostGIS as a learning feature
 
-Core MVP flow:
+Future learning technologies, not required by the approved MVP:
 
-Order created
-→ order.created event published
-→ worker consumes the event
-→ nearest available rider is found
-→ rider is assigned
-→ rider movement is simulated
-→ rider location changes
-→ order is delivered
-→ rider becomes available again
+- Redis
+- PostGIS
 
 Optional features must not be implemented until the core flow works.
 
@@ -71,6 +62,26 @@ Optional features include:
 - transactional outbox
 - metrics dashboards
 - production-scale abstractions
+
+---
+
+## Approved MVP Design Reference
+
+The current approved product design is documented in
+`docs/mvp-design.md`.
+
+Before reviewing, planning, or implementing an MVP milestone:
+
+- Read `docs/mvp-design.md`.
+- Treat it as the source of truth for the product flow, API contracts,
+  statuses, events, RabbitMQ configuration, and worker responsibilities.
+- Treat `AGENTS.md` as the source of truth for learning, review, and
+  implementation-approval rules.
+- If the code, `AGENTS.md`, and `docs/mvp-design.md` conflict, report the
+  conflict and do not resolve it silently.
+- Update `docs/mvp-design.md` only after I approve a design change.
+
+Do not duplicate the detailed MVP flow in `AGENTS.md`.
 
 ---
 

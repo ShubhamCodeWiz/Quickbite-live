@@ -18,7 +18,7 @@ class RiderStatus(str, Enum):
 class OrderStatus(str, Enum):
     CREATED = "created"
     ASSIGNED = "assigned"
-    DELIVERING = "delivering"
+    PICKED_UP = "picked_up"
     DELIVERED = "delivered"
 
 
