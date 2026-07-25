@@ -546,6 +546,15 @@ Temporary failure → nack(requeue=True)
 Success           → ACK
 ```
 
+If no rider is available within 5 km, the order remains `CREATED` and the
+worker ACKs the message. The current MVP test data assumes this path does not
+occur during normal testing.
+
+RabbitMQ delivery is at-least-once. If an `order.created` message is
+redelivered after an ACK/publish uncertainty and the order is already
+`ASSIGNED`, the worker publishes `order.assigned` again before ACKing.
+Future notification handling must tolerate duplicate events.
+
 ---
 
 ## 16. NotificationWorker
@@ -616,6 +625,10 @@ Notify customer that the order was delivered
 ```
 
 The rider is notified only for `order.assigned`.
+
+The NotificationWorker and its queue are not implemented in the current
+messaging milestone. Until that worker exists, `order.assigned` is intentionally
+published without a bound notification queue and is discarded by RabbitMQ.
 
 ---
 

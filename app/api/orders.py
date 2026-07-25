@@ -1,7 +1,12 @@
-from fastapi import APIRouter, Depends, status
+from asyncio import TimeoutError
+
+from aio_pika.exceptions import AMQPException
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.messaging.events import OrderCreatedEvent
+from app.messaging.publisher import RabbitMQPublisher
 from app.schemas import OrderCreate, OrderDetailResponse, OrderCreateResponse
 from app.services.orders import create_order, get_order
 
@@ -9,12 +14,26 @@ from app.services.orders import create_order, get_order
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
+def get_publisher(request: Request) -> RabbitMQPublisher:
+    return request.app.state.rabbitmq_publisher
+
+
 @router.post("", response_model=OrderCreateResponse, status_code=status.HTTP_201_CREATED)
 async def create_order_endpoint(
     order_data: OrderCreate,
     session: AsyncSession = Depends(get_db),
+    publisher: RabbitMQPublisher = Depends(get_publisher),
 ) -> OrderCreateResponse:
     order = await create_order(session, order_data)
+
+    try:
+        await publisher.publish(OrderCreatedEvent(order_id=order.id))
+    except (AMQPException, ConnectionError, OSError, TimeoutError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Order was saved, but order event publishing failed.",
+        ) from error
+
     return OrderCreateResponse(id=order.id, status=order.status)
 
 
