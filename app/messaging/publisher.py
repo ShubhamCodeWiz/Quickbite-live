@@ -1,10 +1,14 @@
+import logging
+
 from aio_pika import DeliveryMode, ExchangeType, Message
-from aio_pika.abc import AbstractRobustChannel, AbstractRobustConnection, AbstractRobustExchange
+from aio_pika.abc import AbstractChannel, AbstractRobustConnection, AbstractExchange
 
 from app.messaging.events import OrderAssignedEvent, OrderCreatedEvent
 
 
 Event = OrderCreatedEvent | OrderAssignedEvent
+
+logger = logging.getLogger(__name__)
 
 
 class RabbitMQPublisher:
@@ -15,16 +19,20 @@ class RabbitMQPublisher:
     ) -> None:
         self._connection = connection
         self._exchange_name = exchange_name
-        self._channel: AbstractRobustChannel | None = None
-        self._exchange: AbstractRobustExchange | None = None
+        self._channel: AbstractChannel | None = None
+        self._exchange: AbstractExchange | None = None
 
     async def initialize(self) -> None:
-        self._channel = await self._connection.channel(publisher_confirms=True)
+        self._channel = await self._connection.channel(
+            publisher_confirms=True,
+            on_return_raises=True,
+        )
         self._exchange = await self._channel.declare_exchange(
             self._exchange_name,
             ExchangeType.DIRECT,
             durable=True,
         )
+        logger.info("Declared durable exchange '%s'.", self._exchange_name)
 
     async def publish(self, event: Event) -> None:
         if self._exchange is None:
@@ -37,12 +45,25 @@ class RabbitMQPublisher:
             message_id=str(event.event_id),
             type=event.event_type,
         )
+        mandatory = isinstance(event, OrderCreatedEvent)
+        logger.info(
+            "Publishing event '%s' for order %s (must_route=%s).",
+            event.event_type,
+            event.order_id,
+            mandatory,
+        )
         await self._exchange.publish(
             message,
             routing_key=event.event_type,
-            mandatory=False,
+            mandatory=mandatory,
+        )
+        logger.info(
+            "Publisher confirmed event '%s' for order %s.",
+            event.event_type,
+            event.order_id,
         )
 
     async def close(self) -> None:
         if self._channel is not None:
             await self._channel.close()
+            logger.info("Closed RabbitMQ publisher channel.")

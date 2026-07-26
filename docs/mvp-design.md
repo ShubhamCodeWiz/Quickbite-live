@@ -183,6 +183,10 @@ Return OrderCreateResponse
 
 The API does not wait for rider assignment.
 
+`order.created` publishing requires a matching queue route. If the assignment
+queue is not declared and bound, publishing fails instead of silently dropping
+the event. Start the RiderAssignmentWorker before creating orders.
+
 #### OrderCreate Schema
 
 ```python
