@@ -569,24 +569,10 @@ exchange_name  = quickbite.events
 prefetch_count = 1
 binding_keys:
     - order.assigned
-    - order.picked_up
-    - order.delivered
 ```
 
-The worker routes each event to a separate handler:
-
-```python
-if event.event_type == "order.assigned":
-    handle_order_assigned(event)
-
-elif event.event_type == "order.picked_up":
-    handle_order_picked_up(event)
-
-elif event.event_type == "order.delivered":
-    handle_order_delivered(event)
-```
-
-The NotificationWorker has one responsibility: send order-related notifications.
+The current notification milestone handles only `order.assigned`. It has one
+responsibility: simulate order-related notifications with console output.
 
 ---
 
@@ -597,11 +583,10 @@ The NotificationWorker has one responsibility: send order-related notifications.
 ```text
 Use rider_id to get rider name
         ↓
-Use order_id to identify order and customer
+Print customer notification:
+"<rider name> is assigned to your delivery."
         ↓
-Notify customer about assigned rider
-        ↓
-Notify rider about new delivery
+Print rider notification with order ID, restaurant location, and delivery location
 ```
 
 Rider notification contains:
@@ -628,11 +613,9 @@ Use order_id to identify the customer
 Notify customer that the order was delivered
 ```
 
-The rider is notified only for `order.assigned`.
-
-The NotificationWorker and its queue are not implemented in the current
-messaging milestone. Until that worker exists, `order.assigned` is intentionally
-published without a bound notification queue and is discarded by RabbitMQ.
+The NotificationWorker reads only the assigned rider's name from PostgreSQL. It
+does not update database state. Both `order.created` and `order.assigned`
+publishes require a matching queue route so events are never silently dropped.
 
 ---
 

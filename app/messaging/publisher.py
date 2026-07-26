@@ -45,17 +45,16 @@ class RabbitMQPublisher:
             message_id=str(event.event_id),
             type=event.event_type,
         )
-        mandatory = isinstance(event, OrderCreatedEvent)
         logger.info(
             "Publishing event '%s' for order %s (must_route=%s).",
             event.event_type,
             event.order_id,
-            mandatory,
+            True,
         )
         await self._exchange.publish(
             message,
             routing_key=event.event_type,
-            mandatory=mandatory,
+            mandatory=True,
         )
         logger.info(
             "Publisher confirmed event '%s' for order %s.",
