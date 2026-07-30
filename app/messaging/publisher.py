@@ -3,10 +3,20 @@ import logging
 from aio_pika import DeliveryMode, ExchangeType, Message
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection, AbstractExchange
 
-from app.messaging.events import OrderAssignedEvent, OrderCreatedEvent
+from app.messaging.events import (
+    OrderAssignedEvent,
+    OrderCreatedEvent,
+    OrderDeliveredEvent,
+    OrderPickedUpEvent,
+)
 
 
-Event = OrderCreatedEvent | OrderAssignedEvent
+Event = (
+    OrderCreatedEvent
+    | OrderAssignedEvent
+    | OrderPickedUpEvent
+    | OrderDeliveredEvent
+)
 
 logger = logging.getLogger(__name__)
 

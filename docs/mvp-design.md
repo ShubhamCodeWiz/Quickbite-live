@@ -569,10 +569,13 @@ exchange_name  = quickbite.events
 prefetch_count = 1
 binding_keys:
     - order.assigned
+    - order.picked_up
+    - order.delivered
 ```
 
-The current notification milestone handles only `order.assigned`. It has one
-responsibility: simulate order-related notifications with console output.
+The NotificationWorker dispatches all three event types to separate handlers.
+It has one responsibility: simulate order-related notifications with console
+output.
 
 ---
 
@@ -600,22 +603,23 @@ Rider notification contains:
 ### Order Picked Up
 
 ```text
-Use order_id to identify the customer
-        ↓
 Notify customer that the order was picked up
 ```
 
 ### Order Delivered
 
 ```text
-Use order_id to identify the customer
-        ↓
 Notify customer that the order was delivered
 ```
 
 The NotificationWorker reads only the assigned rider's name from PostgreSQL. It
 does not update database state. Both `order.created` and `order.assigned`
 publishes require a matching queue route so events are never silently dropped.
+
+For pickup and delivery, it prints `Order <id> has been picked up.` and
+`Order <id> has been delivered.` respectively. Invalid lifecycle transitions
+return `409 Conflict`: pickup requires `ASSIGNED`, and delivery requires
+`PICKED_UP`.
 
 ---
 

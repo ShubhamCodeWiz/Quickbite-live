@@ -101,3 +101,59 @@ async def assign_nearest_available_rider(
         rider.status = RiderStatus.BUSY
 
     return order
+
+
+async def pickup_order(session: AsyncSession, order_id: int) -> Order:
+    async with session.begin():
+        result = await session.execute(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+        order = result.scalar_one_or_none()
+        if order is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Order not found.",
+            )
+
+        if order.status != OrderStatus.ASSIGNED or order.rider_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only an assigned order can be picked up.",
+            )
+
+        order.status = OrderStatus.PICKED_UP
+
+    await session.refresh(order)
+    return order
+
+
+async def deliver_order(session: AsyncSession, order_id: int) -> Order:
+    async with session.begin():
+        order_result = await session.execute(
+            select(Order).where(Order.id == order_id).with_for_update()
+        )
+        order = order_result.scalar_one_or_none()
+        if order is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Order not found.",
+            )
+
+        if order.status != OrderStatus.PICKED_UP or order.rider_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only a picked-up order can be delivered.",
+            )
+
+        rider_result = await session.execute(
+            select(Rider).where(Rider.id == order.rider_id).with_for_update()
+        )
+        rider = rider_result.scalar_one_or_none()
+        if rider is None:
+            raise RuntimeError("Order rider does not exist.")
+
+        order.status = OrderStatus.DELIVERED
+        rider.status = RiderStatus.AVAILABLE
+
+    await session.refresh(order)
+    return order

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 
 from aio_pika import ExchangeType
@@ -9,7 +10,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import AsyncSessionLocal
 from app.messaging.connection import create_rabbitmq_connection
-from app.messaging.events import OrderAssignedEvent
+from app.messaging.events import (
+    OrderAssignedEvent,
+    OrderDeliveredEvent,
+    OrderPickedUpEvent,
+)
 from app.models import Rider
 
 
@@ -39,12 +44,14 @@ class NotificationWorker:
         logger.info("Declared durable exchange '%s'.", self.exchange_name)
         self._queue = await self._channel.declare_queue(self.queue_name, durable=True)
         logger.info("Declared durable queue '%s'.", self.queue_name)
-        await self._queue.bind(exchange, routing_key="order.assigned")
-        logger.info(
-            "Bound queue '%s' to exchange '%s' with routing key 'order.assigned'.",
-            self.queue_name,
-            self.exchange_name,
-        )
+        for routing_key in ("order.assigned", "order.picked_up", "order.delivered"):
+            await self._queue.bind(exchange, routing_key=routing_key)
+            logger.info(
+                "Bound queue '%s' to exchange '%s' with routing key '%s'.",
+                self.queue_name,
+                self.exchange_name,
+                routing_key,
+            )
 
     async def start(self) -> None:
         if self._queue is None:
@@ -57,45 +64,71 @@ class NotificationWorker:
     async def handle_message(self, message: AbstractIncomingMessage) -> None:
         logger.info("Received message with delivery tag %s.", message.delivery_tag)
         try:
-            event = OrderAssignedEvent.model_validate_json(message.body)
-        except ValidationError:
-            logger.warning("Rejected invalid order.assigned message without requeue.")
+            event = self._parse_event(message.body)
+        except (json.JSONDecodeError, ValidationError, ValueError):
+            logger.warning("Rejected invalid notification message without requeue.")
             await message.reject(requeue=False)
             return
 
         logger.info("Preparing notifications for order %s.", event.order_id)
         try:
-            rider_name = await self._get_rider_name(event.rider_id)
-            if rider_name is None:
-                logger.warning(
-                    "Rider %s no longer exists; skipping notifications for order %s.",
-                    event.rider_id,
-                    event.order_id,
-                )
+            if isinstance(event, OrderAssignedEvent):
+                await self._handle_order_assigned(event)
+            elif isinstance(event, OrderPickedUpEvent):
+                logger.info("Customer notification: Order %s has been picked up.", event.order_id)
             else:
-                logger.info(
-                    "Customer notification for order %s: %s is assigned to your delivery.",
-                    event.order_id,
-                    rider_name,
-                )
-                logger.info(
-                    "Rider notification for %s: order %s assigned. Pickup: (%s, %s). "
-                    "Delivery: (%s, %s).",
-                    rider_name,
-                    event.order_id,
-                    event.restaurant_latitude,
-                    event.restaurant_longitude,
-                    event.delivery_latitude,
-                    event.delivery_longitude,
-                )
+                logger.info("Customer notification: Order %s has been delivered.", event.order_id)
 
             await message.ack()
-            logger.info("Acknowledged order.assigned for order %s.", event.order_id)
+            logger.info("Acknowledged %s for order %s.", event.event_type, event.order_id)
         except (AMQPException, ConnectionError, OSError, TimeoutError, SQLAlchemyError):
             logger.exception(
                 "Temporary failure for order %s; requeueing message.", event.order_id
             )
             await message.nack(requeue=True)
+
+    @staticmethod
+    def _parse_event(
+        body: bytes,
+    ) -> OrderAssignedEvent | OrderPickedUpEvent | OrderDeliveredEvent:
+        payload = json.loads(body)
+        event_type = payload.get("event_type")
+        event_models = {
+            "order.assigned": OrderAssignedEvent,
+            "order.picked_up": OrderPickedUpEvent,
+            "order.delivered": OrderDeliveredEvent,
+        }
+        event_model = event_models.get(event_type)
+        if event_model is None:
+            raise ValueError(f"Unsupported event type: {event_type}")
+
+        return event_model.model_validate(payload)
+
+    async def _handle_order_assigned(self, event: OrderAssignedEvent) -> None:
+        rider_name = await self._get_rider_name(event.rider_id)
+        if rider_name is None:
+            logger.warning(
+                "Rider %s no longer exists; skipping notifications for order %s.",
+                event.rider_id,
+                event.order_id,
+            )
+            return
+
+        logger.info(
+            "Customer notification for order %s: %s is assigned to your delivery.",
+            event.order_id,
+            rider_name,
+        )
+        logger.info(
+            "Rider notification for %s: order %s assigned. Pickup: (%s, %s). "
+            "Delivery: (%s, %s).",
+            rider_name,
+            event.order_id,
+            event.restaurant_latitude,
+            event.restaurant_longitude,
+            event.delivery_latitude,
+            event.delivery_longitude,
+        )
 
     async def _get_rider_name(self, rider_id: int) -> str | None:
         async with AsyncSessionLocal() as session:
